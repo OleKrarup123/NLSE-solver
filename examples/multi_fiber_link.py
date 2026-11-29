@@ -1,6 +1,6 @@
 import sys
 sys.path.append('../') #Makes sure that this script can find the ssfm code. 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rcParams
@@ -82,7 +82,7 @@ def simulate_multiple_fibers():
     nrange_pulse = 1500
     dB_cutoff_pulse=-40
     plot_first_and_last_pulse(ssfm_result_list_CPA,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
-    plot_pulse_matrix_2D(ssfm_result_list_CPA,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
+    plot_pulse_matrix(ssfm_result_list_CPA,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
     make_chirp_gif(ssfm_result_list_CPA,nrange=nrange_pulse,chirp_range_Hz=[-10e9,10e9])
 
 

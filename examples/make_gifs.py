@@ -1,7 +1,7 @@
 import sys
 sys.path.append('../') #Makes sure that this script can find the ssfm code. 
 sys.path.append('../examples') #Makes sure that this script can find the ssfm code. 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 from raman import simulate_raman
 import numpy as np
 import matplotlib.pyplot as plt

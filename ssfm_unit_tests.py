@@ -1,10 +1,9 @@
 import os
 import sys
-sys.path.append('../') #Makes sure that this script can find the ssfm code. 
 
 import numpy as np
 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 from scipy.special import airy
 from scipy.optimize import fsolve
 

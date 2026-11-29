@@ -1,6 +1,6 @@
 import sys
 sys.path.append('../') #Makes sure that this script can find the ssfm code. 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rcParams
@@ -238,7 +238,7 @@ def custom_signal_advanced():
 
 
     plot_first_and_last_pulse(ssfm_result_list=ssfm_result_list,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
-    plot_pulse_matrix_2D(ssfm_result_list=ssfm_result_list,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
+    plot_pulse_matrix(ssfm_result_list=ssfm_result_list,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
     plot_first_and_last_spectrum(ssfm_result_list=ssfm_result_list,nrange=nrange_spectrum,dB_cutoff=dB_cutoff_spectrum)
 
 
@@ -263,7 +263,7 @@ def custom_signal_advanced():
 
 
     plot_first_and_last_pulse(ssfm_result_list=ssfm_result_list_no_NL,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
-    plot_pulse_matrix_2D(ssfm_result_list=ssfm_result_list_no_NL,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
+    plot_pulse_matrix(ssfm_result_list=ssfm_result_list_no_NL,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
     plot_first_and_last_spectrum(ssfm_result_list=ssfm_result_list_no_NL,nrange=nrange_spectrum,dB_cutoff=dB_cutoff_spectrum)
 
 

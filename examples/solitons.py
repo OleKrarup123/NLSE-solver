@@ -1,6 +1,6 @@
 import sys
 sys.path.append('../') #Makes sure that this script can find the ssfm code. 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rcParams

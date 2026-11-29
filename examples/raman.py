@@ -1,6 +1,6 @@
 import sys
 sys.path.append('../') #Makes sure that this script can find the ssfm code. 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rcParams
@@ -24,8 +24,8 @@ def plot_result_2D(ssfm_result_list,
         nrange_spectrum (int, optional): _description_. Defaults to 8000.
         dB_cutoff_spectrum (int, optional): _description_. Defaults to -40.
     """
-    plot_pulse_matrix_2D(ssfm_result_list,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
-    plot_spectrum_matrix_2D(ssfm_result_list,nrange=nrange_spectrum,dB_cutoff=dB_cutoff_spectrum)
+    plot_pulse_matrix(ssfm_result_list,nrange=nrange_pulse,dB_cutoff=dB_cutoff_pulse)
+    plot_spectrum_matrix(ssfm_result_list,nrange=nrange_spectrum,dB_cutoff=dB_cutoff_spectrum)
 
 
 def simulate_raman(number_of_steps=2**8,show_plots=False):
@@ -153,11 +153,11 @@ def simulate_raman(number_of_steps=2**8,show_plots=False):
 
     ## Run all the simulations and plot the pulse and spectrum evolutions. You may comment out any of these lines to make
     ## it easier to compare two cases individually. 
-    ssfm_result_list_no_raman       = SSFM(fiber=fiber_link_no_raman,input_signal=input_signal,show_progress_flag=show_plots)
-    ssfm_result_list_agrawal        = SSFM(fiber=fiber_link_agrawal,input_signal=input_signal,show_progress_flag=show_plots)
-    ssfm_result_list_silica         = SSFM(fiber=fiber_link_silica,input_signal=input_signal,show_progress_flag=show_plots)
-    ssfm_result_list_silica_approx  = SSFM(fiber=fiber_link_silica_approx,input_signal=input_signal,show_progress_flag=show_plots)
-    ssfm_result_list_custom         = SSFM(fiber=fiber_link_custom,input_signal=input_signal,show_progress_flag=show_plots)
+    ssfm_result_list_no_raman       = SSFM(fiber=fiber_link_no_raman,input_signal=input_signal,show_progress_flag=show_plots, experiment_name="no_raman")
+    ssfm_result_list_agrawal        = SSFM(fiber=fiber_link_agrawal,input_signal=input_signal,show_progress_flag=show_plots, experiment_name="agrawal")
+    ssfm_result_list_silica         = SSFM(fiber=fiber_link_silica,input_signal=input_signal,show_progress_flag=show_plots, experiment_name="silica")
+    ssfm_result_list_silica_approx  = SSFM(fiber=fiber_link_silica_approx,input_signal=input_signal,show_progress_flag=show_plots, experiment_name="silica_approx")
+    ssfm_result_list_custom         = SSFM(fiber=fiber_link_custom,input_signal=input_signal,show_progress_flag=show_plots, experiment_name="custom_raman")
 
     if show_plots:
         plot_result_2D(ssfm_result_list_no_raman)

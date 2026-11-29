@@ -1,6 +1,6 @@
 import sys
 sys.path.append('../') #Makes sure that this script can find the ssfm code. 
-from NLSE.ssfm_functions import *
+from ssfm_functions import *
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rcParams
@@ -41,28 +41,16 @@ def SC_paper_1():
 
     dB_cutoff = -40
 
-    #plot_everything_about_spectra(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40)
-    #plot_everything_about_spectra(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="wavelength")
-    #plot_everything_about_spectra(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="wavelength",D=3)
 
-    plot_pulse_matrix(ssfm_result_list=ssfm_result_list,nrange=3500,dB_cutoff=-40)
-    plot_pulse_matrix(ssfm_result_list=ssfm_result_list,nrange=3500,dB_cutoff=-40,D=3)
+    plot_pulse_matrix(ssfm_result_list=ssfm_result_list,nrange=2000,dB_cutoff=-40)
+    plot_spectrum_matrix(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="frequency")
 
-    #plot_spectrum_matrix(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="frequency")
-    #plot_spectrum_matrix(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="wavelength")
-    #plot_spectrum_matrix(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="frequency",D=3)
-    #plot_spectrum_matrix(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="wavelength",D=3)
-    #plot_first_and_last_spectrum(ssfm_result_list=ssfm_result_list,nrange=1500,dB_cutoff=-40,x_axis_frequency_or_wavelength="wavelength")
 
-    #plot_first_and_last_spectrogram(ssfm_result_list=ssfm_result_list,nrange_pulse=2000,nrange_spectrum=1500,dB_cutoff=-40,time_resolution_s=50e-15)
+    plot_first_and_last_spectrogram(ssfm_result_list=ssfm_result_list,nrange_pulse=2000,nrange_spectrum=1500,dB_cutoff=-40,time_resolution_s=50e-15)
+
+    ## Uncomment the line below to make a spectrogram gif. Note that this may take a long time!
     #make_spectrogram_gif(ssfm_result_list=ssfm_result_list,nrange_pulse=2000,nrange_spectrum=1500,dB_cutoff=-40,time_resolution_s=50e-15)
-    assert 1==2
-    plot_everything_about_result(
-        ssfm_result_list,
-        dB_cutoff_pulse=dB_cutoff,
-        nrange_pulse=1400,
-        dB_cutoff_spectrum=dB_cutoff,
-        nrange_spectrum=1300)
+
 
 
 def SC_paper_2():
