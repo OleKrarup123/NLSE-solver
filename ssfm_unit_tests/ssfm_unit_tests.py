@@ -1,12 +1,21 @@
 import os
 import sys
-sys.path.insert(0,os.path.abspath(".."))
+sys.path.append('../') #Makes sure that this script can find the ssfm code. 
+
+import numpy as np
+
 from NLSE.ssfm_functions import *
 from scipy.special import airy
 from scipy.optimize import fsolve
+
 import numpy.typing as npt
 
-
+import matplotlib.pyplot as plt
+from matplotlib import rcParams
+rcParams['figure.dpi'] = 200
+rcParams['axes.spines.top'] = False
+rcParams['axes.spines.right'] = False
+rcParams['lines.linewidth'] = 3
 
 
 

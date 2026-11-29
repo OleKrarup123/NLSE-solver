@@ -1494,8 +1494,8 @@ class FiberSpan:
         # self.z_m() = np.linspace(0, self.length_m, self.number_of_steps + 1)
         self.dz_m = self.z_m()[1] - self.z_m()[0]
 
-        # Pad list of betas so we always have terms up to 8th order
-        while len(self.beta_list) <= 6:
+        # Pad list of betas so we always have terms up to 10th order
+        while len(self.beta_list) <= 8:
             self.beta_list.append(0.0)
 
         # Loss coeff is usually specified in dB/km,
@@ -1540,17 +1540,11 @@ class FiberSpan:
                         np.sin(t_delay/tau_vib)*np.heaviside(t_delay, 0)))
             )
 
+        elif str(self.raman_model).lower() == "agrawal":
+            # Raman parameters taken from Govind P. Agrawal's book, "Nonlinear Fiber Optics"
 
-
-        elif str(self.raman_model).lower() == "agrawal_pure":
-            """
-            Unrealistic case, where nonlinearity is 100% due to Raman and
-            0% due to electron response. Illustrative for showing the impact
-            of Raman in isolation, but probably not useful for practical
-            situations.
-            """
             # Relative contribution of Raman effect to overall nonlinearity
-            self.relative_raman_contribution = 1.0
+            self.relative_raman_contribution = 0.18
 
             # Average angular oscillation time of molecular bonds in silica
             # lattice. Note: 1/(2*pi*12.2fs) = 13.05THz = Typical Raman
@@ -1561,6 +1555,35 @@ class FiberSpan:
             # Note: 2*1/(2*pi*32.0fs) = 10 THz = Typical Raman
             # gain spectrum FWHM
             tau_l = 32.0 * 1e-15
+
+            self.raman_in_time_domain_func = lambda t_delay: (
+                (1/tau_vib**2+1/tau_l**2)*tau_vib*(
+                    np.exp(-t_delay/tau_l*np.heaviside(t_delay, 0))*(
+                        np.sin(t_delay/tau_vib)*np.heaviside(t_delay, 0)))
+            )
+
+        elif str(self.raman_model).lower() == "lead_silicate_sf57":
+            """
+            https://cpb.iphy.ac.cn/en/article/pdf/preview/10.1088/1674-1056/22/1/014215.pdf#page=4&zoom=100,413,821
+            ^According to the paper above, the Raman response times for lead silicate glass (also called SF57)
+            can be found in the following two papers, which are unfortunately behind a paywall:
+
+            https://opg.optica.org/josab/abstract.cfm?uri=josab-11-7-1267
+            https://link.springer.com/article/10.1007/s00340-006-2545-y
+            
+            """
+            # Relative contribution of Raman effect to overall nonlinearity
+            self.relative_raman_contribution = 0.1
+
+            # Average angular oscillation time of molecular bonds in silica
+            # lattice. Note: 1/(2*pi*12.2fs) = 13.05THz = Typical Raman
+            # frequency
+            tau_vib = 5.5 * 1e-15 #Note: Half duration of oscillation compared to regular silica!
+
+            # Average exponential decay time of molecular bond oscilaltions.
+            # Note: 2*1/(2*pi*32.0fs) = 10 THz = Typical Raman
+            # gain spectrum FWHM
+            tau_l = 32.0 * 1e-15 #Note: Same duration of decay compared to regular silica!
 
             self.raman_in_time_domain_func = lambda t_delay: (
                 (1/tau_vib**2+1/tau_l**2)*tau_vib*(
@@ -1699,11 +1722,11 @@ class FiberSpan:
             return 0
 
         # If only the first entry is non-zero, we can't find ZDF
-        if self.beta_list[1:] == [0, 0, 0, 0, 0, 0]:
+        if self.beta_list[1:] == [0, 0, 0, 0, 0, 0, 0, 0]:
             return np.nan
 
-        coeff_list = np.zeros_like(beta_list)
-        for idx, beta_value in enumerate(beta_list):
+        coeff_list = np.zeros_like(self.beta_list)
+        for idx, beta_value in enumerate(self.beta_list):
             n = idx+2
             coeff_list[idx] = n*(n-1)*beta_value/factorial(n)
 
@@ -1723,10 +1746,10 @@ class FiberSpan:
     def z_m(self):
         return np.linspace(0, self.length_m, self.number_of_steps + 1)
 
-    def plot_beta2_versus_freq(self,freq_min_Hz=-10e12,freq_max_Hz=10e12):
+    def plot_beta2_versus_freq(self,freq_min_Hz=-10e12,freq_max_Hz=10e12,savename=None):
 
 
-
+        zdf_THz = (self.zero_disp_freq_distance_Hz()+self.reference_freq_for_beta_list_Hz)/1e12
         freq_rel_Hz = np.linspace(freq_min_Hz,freq_max_Hz,1000)
         beta2_s2_per_m=np.zeros_like(freq_rel_Hz)
         for idx,entry in enumerate(self.beta_list):
@@ -1736,18 +1759,20 @@ class FiberSpan:
         fig,ax=plt.subplots()
         ax.set_title("Dispersion curve of fiber")
         ax.plot(fplot_THz,beta2_s2_per_m,color="C2",label="$\\beta_2$")
-
-
-        ax.axhline(y=0,color="k",label="$\\beta_2=0$")
-        ax.axvline(x=self.reference_freq_for_beta_list_Hz/1e12,label=f"Ref. freq. = {self.reference_freq_for_beta_list_Hz/1e12:.1f}THz")
+        ax.axvline(x=self.reference_freq_for_beta_list_Hz/1e12,label=f"Ref. freq. = {self.reference_freq_for_beta_list_Hz/1e12:.2f}THz")
+        ax.axvline(x=zdf_THz,color="C1",label=f"Zero disp. freq. = {zdf_THz:.2f}THz")
         ax.set_xlabel("Freq. [THz]")
         ax.set_ylabel("$\\beta_2$ [$s^2/m$]")
         ax.legend()
+        ax.grid()
+        if savename is not None:
+            plt.savefig(
+                        f"{savename}.png",
+                        bbox_inches="tight"
+                    )
         plt.show()
 
     def get_fiber_info_dict(self):
-
-
 
         fiber_dict = { 'length_m':self.length_m ,
                       'number_of_steps':self.number_of_steps ,
@@ -2136,9 +2161,7 @@ class InputSignal:
 
 
 # Fiber and input signal from the following paper https://www.sciencedirect.com/science/article/pii/S2211379720317228
-
-
-input_signal_from_SC_paper = InputSignal(time_freq=TimeFreq(number_of_points=2**14, # Number of points
+input_signal_from_SC_paper = InputSignal(time_freq=TimeFreq(number_of_points=2**14, # Number of time points
                             time_step_s=1.8e-15,   # Time resolution [s]
                             center_frequency_Hz=FREQ_1060_NM_HZ,
                             describe_time_freq_flag=False),
@@ -2537,6 +2560,8 @@ def describe_sim_parameters(
         )
 
         plt.show()
+
+        fiber.plot_beta2_versus_freq(freq_min_Hz=-10/T0,freq_max_Hz=10/T0,savename=f"Dispersion_chart_{fiber_index}")
 
 
 def describe_run(
@@ -3468,13 +3493,14 @@ def plot_first_and_last_pulse(ssfm_result_list: list[SSFMResult],
     os.chdir(ssfm_result_list[0].dirs[0])
 
 
-def plot_pulse_matrix_2D(ssfm_result_list: list[SSFMResult],
+def plot_pulse_matrix(ssfm_result_list: list[SSFMResult],
                          nrange: int,
-                         dB_cutoff: float):
+                         dB_cutoff: float,
+                         D: int = 2):
     """
     Plots pulse field power calculated by SSFM as colour surface
 
-    2D colour plot of pulse field signal power in time domain
+    2D (or 3D) colour plot of pulse field signal power in time domain
     throughout entire fiber span
     normalized to the highest peak power throughout.
 
@@ -3486,12 +3512,17 @@ def plot_pulse_matrix_2D(ssfm_result_list: list[SSFMResult],
         How many points on either side of the center do we wish to plot?
     dB_cutoff : float
         Lowest y-value in plot is this many dB smaller than the peak power.
+    D : int
+        Plots a three dimensional surface plot if D is equal to 3. Otherwise, makes a 2D surface plot.
 
     Returns
     -------
     None.
 
     """
+    if D != 3:
+        D=2
+
     if dB_cutoff>0:
         dB_cutoff = -dB_cutoff
 
@@ -3508,8 +3539,8 @@ def plot_pulse_matrix_2D(ssfm_result_list: list[SSFMResult],
 
     # Plot pulse evolution throughout fiber in normalized log scale
     os.chdir(ssfm_result_list[0].dirs[1])
-    fig, ax = plt.subplots()
-    ax.set_title("Pulse Evolution (dB scale)")
+
+
     t_ps = time_freq.t_s()[Nmin:Nmax] * 1e12
     z = zvals
     T_ps, Z = np.meshgrid(t_ps, z)
@@ -3518,79 +3549,31 @@ def plot_pulse_matrix_2D(ssfm_result_list: list[SSFMResult],
     P[P < 1e-100] = 1e-100
     P = 10 * np.log10(P)
     P[P < dB_cutoff] = dB_cutoff
+
+    if D == 3:
+        fig, ax = plt.subplots(1, 1, figsize=(
+        10, 7), subplot_kw={"projection": "3d"}, )
+        surf = ax.plot_surface(T_ps, 
+                               Z,
+                               P, 
+                               cmap=cm.jet, 
+                               linewidth=0, 
+                               antialiased=False)
+    else:
+        fig, ax = plt.subplots()
+        surf = ax.contourf(T_ps, Z, P, levels=40, cmap="jet")
+
+    ax.set_title("Pulse Evolution (dB scale)")
+
     surf = ax.contourf(T_ps, Z, P, levels=40, cmap="jet")
     ax.set_xlabel("Time [ps]")
     ax.set_ylabel("Distance [m]")
     cbar = fig.colorbar(surf, ax=ax)
-    save_plot("pulse_evo_2D")
+    save_plot(f"pulse_evolution_{D}D")
     plt.show()
     os.chdir(ssfm_result_list[0].dirs[0])
 
 
-def plot_pulse_matrix_3D(ssfm_result_list: list[SSFMResult],
-                         nrange: int,
-                         dB_cutoff: float):
-    """
-     Plots pulse field power calculated by SSFM as 3D colour surface
-
-     3D colour plot of pulse field signal power in time domain
-     throughout entire fiber span normalized to the highest
-     peak power throughout.
-
-    Parameters
-    ----------
-    ssfm_result_list : list[SSFMResult]
-        List of ssmf_result_class objects corresponding to each fiber segment.
-    nrange : int
-        How many points on either side of the center do we wish to plot?
-    dB_cutoff : float
-        Lowest y-value in plot is this many dB smaller than the peak power.
-
-    Returns
-    -------
-    None.
-
-    """
-    if dB_cutoff>0:
-        dB_cutoff = -dB_cutoff
-
-    time_freq = ssfm_result_list[0].input_signal.time_freq
-
-    Nmin = np.max([int(time_freq.number_of_points / 2 - nrange), 0])
-    Nmax = np.min(
-        [int(time_freq.number_of_points / 2 + nrange),
-         time_freq.number_of_points - 1]
-    )
-
-    zvals = unpack_Zvals(ssfm_result_list)
-    matrix = unpack_matrix(ssfm_result_list, zvals, "pulse")
-
-    # Plot pulse evolution in 3D
-    os.chdir(ssfm_result_list[0].dirs[1])
-    fig, ax = plt.subplots(1, 1, figsize=(
-        10, 7), subplot_kw={"projection": "3d"}, )
-    fig.patch.set_facecolor('white')
-    plt.title("Pulse Evolution (dB scale)")
-
-    t = time_freq.t_s()[Nmin:Nmax] * 1e12
-    z = zvals
-    T_surf, Z_surf = np.meshgrid(t, z)
-    P_surf = get_power(matrix[:, Nmin:Nmax]) / \
-        np.max(get_power(matrix[:, Nmin:Nmax]))
-    P_surf[P_surf < 1e-100] = 1e-100
-    P_surf = 10 * np.log10(P_surf)
-    P_surf[P_surf < dB_cutoff] = dB_cutoff
-    # Plot the surface.
-    surf = ax.plot_surface(
-        T_surf, Z_surf, P_surf, cmap=cm.jet, linewidth=0, antialiased=False
-    )
-    ax.set_xlabel("Time [ps]")
-    ax.set_ylabel("Distance [m]")
-    # Add a color bar which maps values to colors.
-    fig.colorbar(surf, shrink=0.5, aspect=5)
-    save_plot("pulse_evo_3D")
-    plt.show()
-    os.chdir(ssfm_result_list[0].dirs[0])
 
 
 def plot_pulse_chirp_2D(ssfm_result_list: list[SSFMResult],
@@ -3702,20 +3685,21 @@ def plot_everything_about_pulses(ssfm_result_list: list[SSFMResult],
 
     print("  ")
     plot_first_and_last_pulse(ssfm_result_list, nrange, dB_cutoff, **kwargs)
-    plot_pulse_matrix_2D(ssfm_result_list, nrange, dB_cutoff)
+    plot_pulse_matrix(ssfm_result_list, nrange, dB_cutoff)
 
     for kw, value in kwargs.items():
         print(kw, value)
         if kw.lower() == "show_chirp_plot_flag" and value is True:
             plot_pulse_chirp_2D(ssfm_result_list, nrange, dB_cutoff, **kwargs)
         if kw.lower() == "show_3d_plot_flag" and value is True:
-            plot_pulse_matrix_3D(ssfm_result_list, nrange, dB_cutoff)
+            plot_pulse_matrix(ssfm_result_list, nrange, dB_cutoff,D=3)
     print("  ")
 
 
 def plot_first_and_last_spectrum(ssfm_result_list: list[SSFMResult],
                                  nrange: int,
-                                 dB_cutoff: float):
+                                 dB_cutoff: float,
+                                 x_axis_frequency_or_wavelength: str = "frequency"):
     """
     Plots input spectrum and output spectrum of simulation
 
@@ -3760,24 +3744,38 @@ def plot_first_and_last_spectrum(ssfm_result_list: list[SSFMResult],
     Pmax = np.max([Pmax_initial, Pmax_final])
 
     # Minus must be included here due to -i*omega*t sign convention
-    f = time_freq.f_abs_Hz()[Nmin:Nmax] / 1e12
+    f = time_freq.f_abs_Hz()[Nmin:Nmax] 
+    wavelength = freq_to_wavelength(f)
+    
+    x=f #By default, plot versus frequency on x-axis. Optionally, plot versus wavelength
+    ax1_label = "Freq. [THz]"
+    ax2_label = 'Wavelength [$\\mu$m]'
+    scale_ax1 = 1e12
+    scale_ax2 = 1e6
+
+    if x_axis_frequency_or_wavelength.lower() == "wavelength":
+        x=wavelength
+        ax1_label = 'Wavelength [$\\mu$m]'
+        ax2_label = 'Freq. [THz]'
+        scale_ax1 = 1e-6
+        scale_ax2 = 1e6
 
     scaling_factor, prefix = get_units(np.max(zvals))
     os.chdir(ssfm_result_list[0].dirs[1])
     fig, ax = plt.subplots()
     fig.patch.set_facecolor('white')
     ax.set_title("Initial spectrum and final spectrum")
-    ax.plot(f, P_initial, label=f"Initial Spectrum at {zvals[0]}{prefix}m",color='C0')
+    ax.plot(x/scale_ax1, P_initial, label=f"Initial Spectrum at {zvals[0]}{prefix}m",color='C0')
 
     ax.plot(
-        f, P_final, label=f"Final Spectrum at {zvals[-1]/scaling_factor:.3}{prefix}m",color='C1',linewidth=rcParams["lines.linewidth"]/2)
+        x/scale_ax1, P_final, label=f"Final Spectrum at {zvals[-1]/scaling_factor:.3}{prefix}m",color='C1',linewidth=rcParams["lines.linewidth"]/2)
 
     # ax.axvline(x=center_freq_Hz / 1e12, color="gray", alpha=0.4)
     # ax.axvline(x=center_freq_Hz / 1e12-13.1, color="gray", alpha=0.4)
     # ax.axvline(x=center_freq_Hz / 1e12-2*13.1, color="gray", alpha=0.4)
 
 
-    ax.set_xlabel("Freq. [THz]")
+    ax.set_xlabel(ax1_label)
     ax.set_ylabel("PSD [J/Hz]")
     ax.set_yscale("log")
     ax.set_ylim(Pmax / (10 ** (-dB_cutoff / 10)), 2 * Pmax)
@@ -3792,26 +3790,33 @@ def plot_first_and_last_spectrum(ssfm_result_list: list[SSFMResult],
     )
 
     def f2wl(x):
-        return freq_to_wavelength(x)/1e6
+        return freq_to_wavelength(x)/scale_ax2
 
     def wl2f(x):
-        return wavelength_to_freq(x)*1e6
+        return wavelength_to_freq(x)/scale_ax2
 
-    ax2 = ax.secondary_xaxis("top", functions=(f2wl, wl2f))
-    ax2.set_xlabel('Wavelength [$\\mu$m]')
-    save_plot("first_and_last_spectrum")
+    if x_axis_frequency_or_wavelength.lower() == "wavelength":
+        ax2 = ax.secondary_xaxis("top", functions=(wl2f, f2wl))
+
+    else:
+        ax2 = ax.secondary_xaxis("top", functions=(f2wl, wl2f))
+    
+    ax2.set_xlabel(ax2_label)
+    save_plot(f"first_and_last_spectrum_vs_{x_axis_frequency_or_wavelength.lower()}")
     plt.show()
     os.chdir(ssfm_result_list[0].dirs[0])
 
 
 # TODO: Make plotting of zero dispersion frequency fiber dependent.
-def plot_spectrum_matrix_2D(ssfm_result_list: list[SSFMResult],
+def plot_spectrum_matrix(ssfm_result_list: list[SSFMResult],
                             nrange: int,
-                            dB_cutoff: float):
+                            dB_cutoff: float,
+                            D: int = 2,
+                            x_axis_frequency_or_wavelength: str = "frequency"):
     """
     Plots spectrum calculated by SSFM as colour surface
 
-    2D colour plot of spectrum in freq domain throughout entire fiber span
+    2D or 3D colour plot of spectrum in frequency (or wavelength) domain throughout entire fiber span
     normalized to the highest peak power throughout. If present, dashed gray
     line indicates zero dispersion frequency.
 
@@ -3823,12 +3828,17 @@ def plot_spectrum_matrix_2D(ssfm_result_list: list[SSFMResult],
         How many points on either side of the center do we wish to plot?
     dB_cutoff : float
         Lowest y-value in plot is this many dB smaller than the peak power.
-
+    D : int
+        If D is equal to 3, make 3D surface plot. Else, make 2D plot.
     Returns
     -------
     None.
 
     """
+    #Quick check to make sure we don't accidentally draw a 5D plot!
+    if D != 3:
+        D=2 
+
     if dB_cutoff>0:
         dB_cutoff = -dB_cutoff
 
@@ -3841,123 +3851,95 @@ def plot_spectrum_matrix_2D(ssfm_result_list: list[SSFMResult],
         [int(time_freq.number_of_points / 2 + nrange),
          time_freq.number_of_points - 1]
     )
-    center_freq_Hz = time_freq.center_frequency_Hz
 
     # Plot pulse evolution throughout fiber in normalized log scale
     os.chdir(ssfm_result_list[0].dirs[1])
 
-    first_fiber = ssfm_result_list[0].fiber
 
 
 
-    fig, ax = plt.subplots()
+    #Need different subplot options depending on 2D or 3D plot. 
+    if D==3:
+        fig, ax = plt.subplots(1, 1, figsize=(
+        10, 7), subplot_kw={"projection": "3d"}, )
+    else:
+        fig, ax = plt.subplots()
 
     fig.patch.set_facecolor('white')
     ax.set_title("Spectrum Evolution (dB scale).")
-    f = time_freq.f_abs_Hz()[Nmin:Nmax] / 1e12
+    freq_abs_Hz = time_freq.f_abs_Hz()[Nmin:Nmax] 
+    wavelength = freq_to_wavelength(freq_abs_Hz)
+
+    #By default, plot versus frequency on x-axis. Optionally, plot versus wavelength
+    x=freq_abs_Hz 
+    ax1_label = "Freq. [THz]"
+    ax2_label = 'Wavelength [$\\mu$m]'
+    scale_ax1 = 1e12
+    scale_ax2 = 1e6
+
+    if x_axis_frequency_or_wavelength.lower() == "wavelength":
+        x=wavelength
+        ax1_label = 'Wavelength [$\\mu$m]'
+        ax2_label = 'Freq. [THz]'
+        scale_ax1 = 1e-6
+        scale_ax2 = 1e6
+
+    #Set up 2D plotting mesh.
     z = zvals
-    F, Z = np.meshgrid(f, z)
-    Pf = get_power(matrix[:, Nmin:Nmax]) / \
-        np.max(get_power(matrix[:, Nmin:Nmax]))
-    Pf[Pf < 1e-100] = 1e-100
-    Pf = 10 * np.log10(Pf)
-    Pf[Pf < dB_cutoff] = dB_cutoff
-    surf = ax.contourf(F, Z, Pf, levels=40, cmap="jet")
-    # f_ZD_Hz=center_freq_Hz+first_fiber.zero_disp_freq_distance_Hz()
-    # ax.axvline(x=f_ZD_Hz/1e12,linestyle='--',color='gray')
+    X, Z = np.meshgrid(x, z)
+    P_norm = get_power(matrix[:, Nmin:Nmax]) / \
+        np.max(get_power(matrix[:, Nmin:Nmax])) #Extract relevant range of powers and normalize to peak
+    
+    P_norm[P_norm < 1e-100] = 1e-100 #Set very small values to 1e-100, so the log below does not complain
+    P_norm_dB = 10 * np.log10(P_norm)
+    P_norm_dB[P_norm_dB < dB_cutoff] = dB_cutoff #Set values below cutoff to the cutoff to fix the color scale
+    
+    if D==3: #Do 3D plot
+        surf = ax.plot_surface(X/scale_ax1, 
+                               Z, 
+                               P_norm_dB,
+                               cmap=cm.viridis, 
+                               linewidth=0, 
+                               antialiased=False)
+    else: #Do 2D plot
+        surf = ax.contourf(X/scale_ax1, Z, P_norm_dB, levels=40, cmap="jet")
 
-    def f2wl(x):
-        return freq_to_wavelength(x)/1e6
 
-    def wl2f(x):
-        return wavelength_to_freq(x)*1e6
+    if D != 3: #Cannot do secondary x-axis for 3D plot
+        def f2wl(x):
+            return freq_to_wavelength(x)/scale_ax2
 
-    ax2 = ax.secondary_xaxis("top", functions=(f2wl, wl2f))
-    ax2.set_xlabel('Wavelength [$\\mu$m]')
+        def wl2f(x):
+            return wavelength_to_freq(x)/scale_ax2
 
-    ax.set_xlabel(f"Freq. [THz]")
+        if x_axis_frequency_or_wavelength.lower() == "wavelength":
+            ax2 = ax.secondary_xaxis("top", functions=(wl2f, f2wl))
+
+        else:
+            ax2 = ax.secondary_xaxis("top", functions=(f2wl, wl2f))
+        
+        ax2.set_xlabel(ax2_label)
+
+    ax.set_xlabel(ax1_label)
+
     ax.set_ylabel("Distance [m]")
-    cbar = fig.colorbar(surf, ax=ax)
-    save_plot("spectrum_evo_2D")
+    fig.colorbar(surf, ax=ax)
+    save_plot(f"spectrum_evolution_vs_{x_axis_frequency_or_wavelength.lower()}_{D}D")
     plt.show()
     os.chdir(ssfm_result_list[0].dirs[0])
 
 
-def plot_spectrum_matrix_3D(ssfm_result_list: list[SSFMResult],
-                            nrange: int,
-                            dB_cutoff: float):
-    """
-    Plots spectrum calculated by SSFM as 3D colour surface
-
-    3D colour plot of signal spectrum in freq domain throughout
-    entire fiber span normalized to the highest peak power throughout.
-
-    Parameters
-    ----------
-    ssfm_result_list : list[SSFMResult]
-        List of ssmf_result_class objects corresponding to each fiber segment.
-    nrange : int
-        How many points on either side of the center do we wish to plot?
-    dB_cutoff : float
-        Lowest y-value in plot is this many dB smaller than the peak power.
-
-    Returns
-    -------
-    None.
-
-    """
-    if dB_cutoff>0:
-        dB_cutoff = -dB_cutoff
-
-    time_freq = ssfm_result_list[0].input_signal.time_freq
-    zvals = unpack_Zvals(ssfm_result_list)
-    matrix = unpack_matrix(ssfm_result_list, zvals, "spectrum")
-
-    Nmin = np.max([int(time_freq.number_of_points / 2 - nrange), 0])
-    Nmax = np.min(
-        [int(time_freq.number_of_points / 2 + nrange),
-         time_freq.number_of_points - 1]
-    )
-    center_freq_Hz = time_freq.center_frequency_Hz
-
-    # Plot pulse evolution in 3D
-    os.chdir(ssfm_result_list[0].dirs[1])
-    fig, ax = plt.subplots(1, 1, figsize=(
-        10, 7), subplot_kw={"projection": "3d"}, )
-    fig.patch.set_facecolor('white')
-    plt.title("Spectrum Evolution (dB scale)")
-
-    # Minus must be included here due to -i*omega*t sign convention
-    f = time_freq.f_abs_Hz()[Nmin:Nmax] / 1e12
-    z = zvals
-    F_surf, Z_surf = np.meshgrid(f, z)
-    P_surf = get_power(matrix[:, Nmin:Nmax]) / \
-        np.max(get_power(matrix[:, Nmin:Nmax]))
-    P_surf[P_surf < 1e-100] = 1e-100
-    P_surf = 10 * np.log10(P_surf)
-    P_surf[P_surf < dB_cutoff] = dB_cutoff
-    # Plot the surface.
-    surf = ax.plot_surface(
-        F_surf, Z_surf, P_surf, cmap=cm.viridis, linewidth=0, antialiased=False
-    )
-    ax.set_xlabel("Freq. [GHz]")
-    ax.set_ylabel("Distance [m]")
-    # Add a color bar which maps values to colors.
-    fig.colorbar(surf, shrink=0.5, aspect=5)
-    save_plot("spectrum_evo_3D")
-    plt.show()
-    os.chdir(ssfm_result_list[0].dirs[0])
 
 
 def plot_everything_about_spectra(ssfm_result_list: list[SSFMResult],
                                   nrange: int,
                                   dB_cutoff: float,
-                                  **kwargs):
+                                  x_axis_frequency_or_wavelength: str = "frequency",
+                                  D=2):
     r"""
     Generates all plots of pulse field throughout the FiberLink
 
-    Calls plot_first_and_last_spectrum, plot_spectrum_matrix_2D and
-    plot_spectrum_matrix_3D sequentially and saves the plots in the
+    Calls plot_first_and_last_spectrum and plot_spectrum_matrix, sequentially and saves the plots in the
     appropriate directory
 
     Parameters
@@ -3971,8 +3953,7 @@ def plot_everything_about_spectra(ssfm_result_list: list[SSFMResult],
     dB_cutoff : float
     Lowest y-value in plot is this many dB smaller than the peak power.
 
-    **kwargs : TYPE
-    If 'show_3D_plot_flag'=True is selected, make 3D plot of the spectrum.
+
 
 
     Returns
@@ -3984,12 +3965,8 @@ def plot_everything_about_spectra(ssfm_result_list: list[SSFMResult],
         dB_cutoff = -dB_cutoff
 
     print("  ")
-    plot_first_and_last_spectrum(ssfm_result_list, nrange, dB_cutoff)
-    plot_spectrum_matrix_2D(ssfm_result_list, nrange, dB_cutoff)
-
-    for kw, value in kwargs.items():
-        if kw.lower() == "show_3d_plot_flag" and value is True:
-            plot_spectrum_matrix_3D(ssfm_result_list, nrange, dB_cutoff)
+    plot_first_and_last_spectrum(ssfm_result_list, nrange, dB_cutoff,x_axis_frequency_or_wavelength=x_axis_frequency_or_wavelength)
+    plot_spectrum_matrix(ssfm_result_list, nrange, dB_cutoff,x_axis_frequency_or_wavelength=x_axis_frequency_or_wavelength,D=D)
     print("  ")
 
 
@@ -4711,7 +4688,6 @@ def plot_avg_and_std_of_time_and_freq(ssfm_result_list: list[SSFMResult]):
     meanFreqArray = np.copy(meanTimeArray)
     stdTimeArray = np.copy(meanTimeArray)
     stdFreqArray = np.copy(meanTimeArray)
-    # Minus must be included here due to -i*omega*t sign convention
     f = time_freq.f_abs_Hz()
 
     i = 0
@@ -4876,7 +4852,7 @@ def plot_first_and_last_spectrogram(ssfm_result_list: list[SSFMResult],
     output_pulse = ssfm_result_list[-1].pulse_matrix[-1,:]
 
     time_freq = ssfm_result_list[0].input_signal.time_freq
-    save_path = os.path.join(ssfm_result_list[0].dirs[0],ssfm_result_list[0].experiment_name)
+    save_path = os.path.join(ssfm_result_list[0].dirs[1])
     plot_spectrogram(time_freq ,
                          input_pulse ,
                          nrange_pulse,
@@ -6147,4 +6123,4 @@ if __name__ == "__main__":
     nrange = 200
     dB_cutoff = -40
     plot_first_and_last_pulse(ssfm_result_list,nrange,dB_cutoff)
-    plot_pulse_matrix_2D(ssfm_result_list,nrange,dB_cutoff)
+    plot_pulse_matrix(ssfm_result_list,nrange,dB_cutoff)
