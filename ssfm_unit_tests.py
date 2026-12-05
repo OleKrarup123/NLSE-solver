@@ -201,7 +201,7 @@ def unit_test_saveload_TimeFreq(show_plot_flag = False):
                                     test_duration_s,
                                     test_amplitude,
                                     test_pulse_type,
-                                    describe_input_signal_flag=show_plot_flag,
+                                    describe_input_signal_flag=False,
                                     FFT_tol=test_FFT_tol)
 
 
@@ -427,7 +427,7 @@ def unit_test_saveload_InputSignal(show_plot_flag = False):
                                     chirp=1,
                                     phase_rad=pi,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag)
+                                    describe_input_signal_flag=False)
 
 
     exp_name = f"unit_test_InputSignal_gauss"
@@ -479,8 +479,8 @@ def unit_test_saveload_InputSignal(show_plot_flag = False):
 
     if show_plot_flag:
         fig,ax = plt.subplots(dpi=250)
-        ax.plot(time_freq_test.t/1e-9,get_power(test_input_signal.pulse_field))
-        ax.plot(time_freq_test.t/1e-9,get_power(input_signal_loaded.pulse_field))
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(test_input_signal.pulse_field))
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(input_signal_loaded.pulse_field))
         ax.set_xlim(-0.1,0.1)
         plt.show()
 
@@ -495,8 +495,44 @@ def unit_test_saveload_InputSignal(show_plot_flag = False):
 
 
 
+def unit_test_fft(show_plot_flag=False):
 
+    N=2**15
+    dt=1e-12
+    time_freq=TimeFreq(number_of_points=N,
+                       time_step_s=dt,
+                       center_frequency_Hz=FREQ_1550_NM_HZ)
 
+    input_signal=InputSignal(time_freq=time_freq,
+                duration_s=1e-9,
+                amplitude_sqrt_W=1,
+                pulse_type="sinc",
+                FFT_tol=1e-6
+                )
+
+    result=get_pulse_from_spectrum(input_signal.time_freq.f_rel_Hz(),
+                            get_spectrum_from_pulse(time_s=input_signal.time_freq.t_s(),
+                                                    pulse_field=input_signal.pulse_field,FFT_tol=1e-6),FFT_tol=1e-6) 
+
+    if show_plot_flag:
+        fig,ax=plt.subplots()
+        ax.plot(time_freq.t_s(),np.real(input_signal.pulse_field),linewidth=10)
+        ax.plot(time_freq.t_s(),np.imag(input_signal.pulse_field),linewidth=8)
+            
+        ax.plot(time_freq.t_s(),np.real(result),linewidth=6)
+        ax.plot(time_freq.t_s(),np.imag(result),linewidth=4)
+        ax.set_xlim(-2e-9,2e-9)
+        plt.show()    
+
+    normalized_energy_diff = compare_field_energies(result,
+                                                    input_signal.pulse_field)
+    assert normalized_energy_diff<1.0328933790511117e-30, f"""ERROR: Normalized energy
+    difference between iFFT(FFT(sinc pulse)) and original sinc pulse is
+    {normalized_energy_diff =}, but it should be less than or equal to 1.0328933790511117e-30.
+    Unit test for FFT and iFFT FAILED!!!"""    
+
+    print("Unit test for FFT and iFFT PASSED!!!")
+    print(" ")
 
 def unit_test_beta2(show_plot_flag=False):
     """
@@ -525,7 +561,7 @@ def unit_test_beta2(show_plot_flag=False):
     time_freq_test = TimeFreq(N,
                               dt,
                               center_freq_test,
-                              describe_time_freq_flag=show_plot_flag)
+                              describe_time_freq_flag=False)
 
     # Set up signal
     test_FFT_tol = 1e-3
@@ -549,8 +585,15 @@ def unit_test_beta2(show_plot_flag=False):
         use_self_steepening_flag=False,
         describe_fiber_flag=False)
 
-    fiber_list = [fiber_test]  # ,fiber_test_2
-    fiber_link = FiberLink(fiber_list)
+    fiber_test_one_step = FiberSpan(
+        length_test,
+        1,
+        gamma_test,
+        beta_list,
+        alpha_test,
+        use_self_steepening_flag=False,
+        describe_fiber_flag=False)
+
 
 
 
@@ -559,39 +602,69 @@ def unit_test_beta2(show_plot_flag=False):
                                     test_amplitude,
                                     test_pulse_type,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag)
+                                    describe_input_signal_flag=False)
 
 
-    exp_name = f"unit_test_beta2"
     # Run SSFM
     ssfm_result_list = SSFM(
-        fiber_link,
+        fiber_test,
         test_input_signal,
         show_progress_flag=False,
-        experiment_name=exp_name
+        experiment_name=f"unit_test_beta2"
     )
+    
+    ssfm_result_list_one_step = SSFM(
+        fiber_test_one_step,
+        test_input_signal,
+        show_progress_flag=False,
+        experiment_name=f"unit_test_beta2_one_step"
+    )
+
     final_pulse = ssfm_result_list[0].pulse_matrix[-1,:]
+    final_pulse_one_step = ssfm_result_list_one_step[0].pulse_matrix[-1,:]
+
     theoretical_final_pulse = gaussian_pulse_with_beta_2_only(time_freq_test.t_s(),
                                     test_duration_s,
-                                    test_amplitude, beta_list[0],
+                                    test_amplitude, 
+                                    beta_list[0],
                                     length_test)
 
 
     if show_plot_flag:
         fig,ax=plt.subplots(dpi=250)
-        #ax.plot(time_freq_test.t/1e-9,get_power(test_input_signal.pulse_field),label = "Initial pulse")
-        ax.plot(time_freq_test.t/1e-9,get_power(final_pulse),label = "Final pulse numerical")
-        ax.plot(time_freq_test.t/1e-9,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
-        ax.set_xlim(-0.5,0.5)
+        #ax.plot(time_freq_test.t_s()/1e-9,get_power(test_input_signal.pulse_field),label = "Initial pulse",linewidth=10)
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse),label = "Final pulse numerical",linewidth=8)
+        #ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse_one_step),label = "Final pulse numerical, one step",linewidth=6)
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(theoretical_final_pulse),label = "Final pulse theoretical",linewidth=4)
+        ax.set_xlim(-0.2,0.2)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
-        ax.legend(
-            loc="upper center",
-            bbox_to_anchor=(0.5, 1.3),
-            ncol=3,
-            fancybox=True,
-            shadow=True,
-        )
+        ax.legend()
+        plt.show()
+
+        fig,ax=plt.subplots(dpi=250)
+        #ax.plot(time_freq_test.t_s()/1e-9,get_power(test_input_signal.pulse_field),label = "Initial pulse",linewidth=10)
+        ax.plot(time_freq_test.t_s()/1e-9,np.real(final_pulse),label = "Real Final pulse numerical",linewidth=8)
+        ax.plot(time_freq_test.t_s()/1e-9,np.imag(final_pulse),label = "Imag Final pulse numerical",linewidth=8)
+        ax.plot(time_freq_test.t_s()/1e-9,np.real(theoretical_final_pulse),label = "Real Final pulse theoretical",linewidth=6)
+        ax.plot(time_freq_test.t_s()/1e-9,np.imag(theoretical_final_pulse),label = "Imag Final pulse theoretical",linewidth=6)
+        ax.plot(time_freq_test.t_s()/1e-9,np.real(final_pulse_one_step),label = "Real Final pulse numerical one step",linewidth=4)
+        ax.plot(time_freq_test.t_s()/1e-9,np.imag(final_pulse_one_step),label = "Imag Final pulse numerical one step",linewidth=4)
+                
+        ax.set_xlim(-0.2,0.2)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.legend()
+        plt.show()
+
+        fig,ax=plt.subplots(dpi=250)
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse-theoretical_final_pulse),label = "Final pulse - theoretical",linewidth=8)
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse_one_step-theoretical_final_pulse),label = "Final pulse one step - theoretical",linewidth=6)
+                
+        ax.set_xlim(-0.2,0.2)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.legend()
         plt.show()
 
     normalized_energy_diff = compare_field_energies(final_pulse,
@@ -600,6 +673,14 @@ def unit_test_beta2(show_plot_flag=False):
     difference between numerical and theoretical pulses is
     {normalized_energy_diff =}, but it should be less than or equal to 7.06e-6.
     Unit test for dispersion with beta2 only FAILED!!!"""
+
+    normalized_energy_diff_one_step = compare_field_energies(final_pulse_one_step,
+                                                    theoretical_final_pulse)
+    assert normalized_energy_diff_one_step<7.06e-6, f"""ERROR: Normalized energy
+    difference between numerical solution with 1 step and theoretical pulses is
+    {normalized_energy_diff =}, but it should be less than or equal to 7.06e-6.
+    Unit test for dispersion with beta2 only FAILED!!!"""
+
 
     print("Unit test for dispersion with beta2 only SUCCEEDED!")
     print("  ")
@@ -666,7 +747,7 @@ def unit_test_beta3(show_plot_flag=False):
                                     test_amplitude,
                                     test_pulse_type,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag)
+                                    describe_input_signal_flag=False)
 
     theoretical_final_pulse = gaussian_pulse_with_beta_3_only(time_freq_test.t_s(),
                                     test_duration_s,
@@ -688,8 +769,8 @@ def unit_test_beta3(show_plot_flag=False):
     if show_plot_flag:
         fig,ax=plt.subplots(dpi=250)
         #ax.plot(time_freq_test.t/1e-9,get_power(test_input_signal.pulse_field),label = "Initial pulse")
-        ax.plot(time_freq_test.t/1e-9,get_power(final_pulse),label = "Final pulse numerical")
-        ax.plot(time_freq_test.t/1e-9,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse),label = "Final pulse numerical")
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
         ax.set_xlim(-0.5,0.5)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -713,6 +794,107 @@ def unit_test_beta3(show_plot_flag=False):
     print("Unit test for dispersion with beta3 only SUCCEEDED!")
     print("  ")
 
+
+
+def unit_test_nothing(show_plot_flag=False):
+    print("  ")
+    print("Doing unit test for fiber with no dispersion or nonlinearity and checking that input == output!")
+    os.chdir(os.path.realpath(os.path.dirname(__file__)))
+
+    N = 2 ** 15  # Number of points
+    dt = 100e-15  # Time resolution [s]
+
+    center_freq_test = FREQ_1550_NM_HZ  # FREQ_CENTER_C_BAND_HZ
+    time_freq_test = TimeFreq(N,
+                              dt,
+                              center_freq_test,
+                              describe_time_freq_flag=show_plot_flag)
+
+    # Set up signal
+    test_FFT_tol = 1e-3
+    test_amplitude = 10.0
+    test_pulse_type = "square"
+    test_amplitude = 0.25
+    test_duration_s = 12e-12
+
+    alpha_test = 0  # dB/m
+    beta_list = [0]  # [s^2/m,s^3/m,...]  s^(entry+2)/m
+    gamma_test = 0  # 1/W/m
+    length_test = 12e3  # m
+    number_of_steps = 2**0
+
+    fiber_test = FiberSpan(
+        length_test,
+        number_of_steps,
+        gamma_test,
+        beta_list,
+        alpha_test,
+        use_self_steepening_flag=False,
+        describe_fiber_flag=show_plot_flag)
+
+    fiber_list = [fiber_test]  # ,fiber_test_2
+    fiber_link = FiberLink(fiber_list)
+
+
+
+    test_input_signal = InputSignal(time_freq_test,
+                                    test_duration_s,
+                                    test_amplitude,
+                                    test_pulse_type,
+                                    FFT_tol=test_FFT_tol,
+                                    describe_input_signal_flag=False)
+
+
+    exp_name = f"unit_test_nothing"
+    # Run SSFM
+    ssfm_result_list = SSFM(
+        fiber_link,
+        test_input_signal,
+        show_progress_flag=False,
+        experiment_name=exp_name
+    )
+    final_pulse = ssfm_result_list[0].pulse_matrix[-1,:]
+    initial_pulse = np.copy(ssfm_result_list[0].pulse_matrix[0,:])
+
+
+
+
+    if show_plot_flag:
+        fig,ax=plt.subplots(dpi=250)
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(initial_pulse),label = "Initial pulse")
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse),label = "Final pulse ")
+        ax.set_xlim(-2*test_duration_s/1e-9,2*test_duration_s/1e-9)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.legend()
+        plt.show()
+
+        fig,ax=plt.subplots(dpi=250)
+        ax.plot(time_freq_test.t_s()/1e-9,np.real(initial_pulse),label = "Real Initial pulse",linewidth=10)
+        ax.plot(time_freq_test.t_s()/1e-9,np.imag(initial_pulse),label = "Imag Initial pulse",linewidth=8)
+        
+        ax.plot(time_freq_test.t_s()/1e-9,np.real(final_pulse),label = "Real Final pulse",linewidth=6)
+        ax.plot(time_freq_test.t_s()/1e-9,np.imag(final_pulse),label = "Imag Final pulse",linewidth=4)
+        ax.set_xlim(-2*test_duration_s/1e-9,2*test_duration_s/1e-9)
+        ax.spines["top"].set_visible(False)
+        ax.spines["right"].set_visible(False)
+        ax.legend()
+        plt.show()
+
+
+
+
+    normalized_energy_diff = compare_field_energies(final_pulse,
+                                                    initial_pulse)
+
+    error_tol = 2e-24
+    assert normalized_energy_diff<error_tol, f"""ERROR: Normalized energy
+    difference between numerical and initial pulses is
+    {normalized_energy_diff =}, but it should be less than or equal to {error_tol = }.
+    Unit test for fiber with no dispersion or nonlinearity FAILED!!!"""
+
+    print("Unit test for fiber with no dispersion or nonlinearity SUCCEEDED!")
+    print("  ")
 
 
 
@@ -762,7 +944,7 @@ def unit_test_SPM(show_plot_flag=False):
                                     test_amplitude,
                                     test_pulse_type,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag)
+                                    describe_input_signal_flag=False)
 
 
     exp_name = f"unit_test_SPM"
@@ -784,8 +966,8 @@ def unit_test_SPM(show_plot_flag=False):
 
     if show_plot_flag:
         fig,ax=plt.subplots(dpi=250)
-        ax.plot(time_freq_test.t/1e-9,get_power(final_pulse),label = "Final pulse numerical")
-        ax.plot(time_freq_test.t/1e-9,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(final_pulse),label = "Final pulse numerical")
+        ax.plot(time_freq_test.t_s()/1e-9,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
         ax.set_xlim(-0.5,0.5)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -799,8 +981,8 @@ def unit_test_SPM(show_plot_flag=False):
         plt.show()
 
         fig,ax=plt.subplots(dpi=250)
-        ax.plot(time_freq_test.f/1e12,get_power(get_spectrum_from_pulse(time_freq_test.t, final_pulse) ),label = "Final spectrum numerical")
-        ax.plot(time_freq_test.f/1e12,get_power(get_spectrum_from_pulse(time_freq_test.t, theoretical_final_pulse)),label = "Final spectrum theoretical")
+        ax.plot(time_freq_test.f_rel_Hz()/1e12,get_power(get_spectrum_from_pulse(time_freq_test.t_s(), final_pulse) ),label = "Final spectrum numerical")
+        ax.plot(time_freq_test.f_rel_Hz()/1e12,get_power(get_spectrum_from_pulse(time_freq_test.t_s(), theoretical_final_pulse)),label = "Final spectrum theoretical")
         ax.set_xlim(-0.5,0.5)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
@@ -897,7 +1079,7 @@ def unit_test_self_steepening(show_plot_flag=False):
                                     test_amplitude_sqrt_W,
                                     test_pulse_type,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag)
+                                    describe_input_signal_flag=False)
 
     #Choice of length, duration and power should ensure s=0.01 and Z=10
     #to match fig. 4.19 in Agrawal.
@@ -926,9 +1108,9 @@ def unit_test_self_steepening(show_plot_flag=False):
 
     if show_plot_flag:
         fig,ax=plt.subplots(dpi=250)
-        ax.plot(time_freq_test.t/test_duration_s,get_power(final_pulse)/test_amplitude_sqrt_W**2,label = "Final pulse numerical")
-        ax.plot(time_freq_test.t/test_duration_s,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
-        ax.plot(time_freq_test.t/test_duration_s,get_power(initial_pulse)/test_amplitude_sqrt_W**2,alpha=0.4,label = "Initial pulse")
+        ax.plot(time_freq_test.t_s()/test_duration_s,get_power(final_pulse)/test_amplitude_sqrt_W**2,label = "Final pulse numerical")
+        ax.plot(time_freq_test.t_s()/test_duration_s,get_power(theoretical_final_pulse),label = "Final pulse theoretical")
+        ax.plot(time_freq_test.t_s()/test_duration_s,get_power(initial_pulse)/test_amplitude_sqrt_W**2,alpha=0.4,label = "Initial pulse")
         ax.set_xlim(-3*test_duration_s/test_duration_s,3*test_duration_s/test_duration_s)
         ax.set_ylim(0,1.02)
         ax.spines["top"].set_visible(False)
@@ -993,7 +1175,7 @@ def unit_test_photon_number_conservation_no_raman(show_plot_flag=False):
     test_duration_s = 12e-12
 
     alpha_test = 0# dB/m
-    beta_list = [-10.66e-26,10.66e-36,-10.66e-46]  # [s^2/m,s^3/m,...]  s^(entry+2)/m
+    beta_list = [-10.66e-26,10.66e-36]  # [s^2/m,s^3/m,...]  s^(entry+2)/m
     gamma_test = 1e-2  # 1/W/m
     length_test = 12e3  # m
     number_of_steps = 2**9
@@ -1019,9 +1201,9 @@ def unit_test_photon_number_conservation_no_raman(show_plot_flag=False):
                                     test_amplitude,
                                     test_pulse_type,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag)
+                                    describe_input_signal_flag=False)
 
-    f = -time_freq_test.f_rel_Hz()+center_freq_test
+    f = time_freq_test.f_abs_Hz()
 
     initial_photon_number = get_photon_number(f,
                                         test_input_signal.spectrum_field.reshape(1,-1))[-1]
@@ -1055,7 +1237,7 @@ def ssfm_with_everything(show_plot_flag = False):
     print("  ")
     print("Doing unit test for everything!")
 
-    reference_energy_J = 1.1544135015147303e-11
+    reference_energy_J = 1.1548029178140466e-11#  Old value before half-step bug fix = 1.1544135015147303e-11
 
     np.random.seed(123)
 
@@ -1091,7 +1273,7 @@ def ssfm_with_everything(show_plot_flag = False):
                                     test_pulse_type,
                                     freq_offset_Hz=test_freq_offset_Hz,
                                     FFT_tol=test_FFT_tol,
-                                    describe_input_signal_flag=show_plot_flag
+                                    describe_input_signal_flag=False
                                     )
 
 
@@ -1171,9 +1353,10 @@ def unit_tests_dispersion(show_plot_flag=False):
 
 
 def unit_tests_nonlinear(show_plot_flag=False):
+    unit_test_photon_number_conservation_no_raman(show_plot_flag)
+
     unit_test_SPM(show_plot_flag)
     unit_test_self_steepening(show_plot_flag)
-    unit_test_photon_number_conservation_no_raman(show_plot_flag)
 
 def run_all_unit_tests(show_plot_flag = False):
     """
@@ -1185,25 +1368,28 @@ def run_all_unit_tests(show_plot_flag = False):
     Args:
         show_plot_flag (bool, optional): _description_. Defaults to False.
     """
-
-
     print("  ")
     print("Running all unit tests !!! ")
     print("  ")
+
+
+    #Test basic functionality like FFT, iFFT, saving and loading data etc.
+    unit_test_fft(show_plot_flag=show_plot_flag)
+    unit_test_nothing(show_plot_flag=show_plot_flag)
     unit_tests_saveload(show_plot_flag=show_plot_flag)
+
+    #Test individual dispersion and nonlinear effects as well as all of them together.
+    unit_tests_dispersion(show_plot_flag=show_plot_flag)
+    unit_tests_nonlinear(show_plot_flag=show_plot_flag)
     all_effects_test_flag = ssfm_with_everything(show_plot_flag=show_plot_flag)
 
-    if not all_effects_test_flag:
-        unit_tests_dispersion(show_plot_flag=show_plot_flag)
-        print("Tests of dispersion succeeded!")
-        unit_tests_nonlinear(show_plot_flag=show_plot_flag)
-        print("Tests of nonlinear effects succeeded!")
-        print("Something not covered by present tests must be wrong!")
 
-    else:
+    if all_effects_test_flag:
         print("  ")
         print("All unit tests succeeded!!! ")
         print("  ")
+
+       
 
 if __name__ == "__main__":
     run_all_unit_tests(show_plot_flag=False)

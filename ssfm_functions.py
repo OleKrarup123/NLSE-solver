@@ -1329,9 +1329,9 @@ def ideal_power_filter(freq_abs_Hz: npt.NDArray[float],
         but they should have equal lengths!!!"""
 
     if len(center_freq_list_Hz)==0:
-        return np.ones_like(freq_abs_Hz)*1.0j
+        return np.ones_like(freq_abs_Hz)*(1+0.0j)
 
-    filter_array = np.zeros_like(freq_abs_Hz)*1.0j
+    filter_array = np.ones_like(freq_abs_Hz)*(1+0.0j)
 
     for current_freq,current_BW in zip(center_freq_list_Hz,bandwidth_list_Hz):
 
@@ -3161,22 +3161,20 @@ def SSFM(
         # Initialize arrays to store temporal profile
         initial_pulse = np.copy(current_input_signal.pulse_field)
         initial_spectrum = get_spectrum_from_pulse(
-            current_input_signal.time_freq.t_s(),
-            current_input_signal.pulse_field,
+            t,
+            initial_pulse,
             FFT_tol=FFT_tol,
         )
         # Initialize spectrum and apply attenuation, input amplification, noise
         # as well as dispersion half-step
         spectrum = (
             get_spectrum_from_pulse(
-                current_input_signal.time_freq.t_s(),
+                t,
                 current_input_signal.pulse_field,
                 FFT_tol=FFT_tol,
             ) * input_atten_field_lin*input_amp_field_factor+input_noise_ASE_array
-        ) * disp_and_loss_half_step*input_disp_comp_factor
+        ) *input_disp_comp_factor*input_filter* disp_and_loss_half_step
 
-        # apply input filter function
-        spectrum *= input_filter
 
         pulse = get_pulse_from_spectrum(
             input_signal.time_freq.f_rel_Hz(), spectrum, FFT_tol=FFT_tol)
@@ -3260,8 +3258,10 @@ def SSFM(
 
         ssfm_result_list.append(ssfm_result)
 
-        print(f"This SSFM run took a total of {t_fiber_end-t_fiber_start:.4f} seconds!")
-
+        print(
+            f"""Propagating through fiber number {fiber_index+1} out of 
+             {fiber_link.number_of_fibers_in_span} took {t_fiber_end-t_fiber_start:.4f} seconds!"""
+        )
     print("Finished running SSFM!!!")
 
     # Exit current output directory and return to base directory.
