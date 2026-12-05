@@ -3223,7 +3223,7 @@ def SSFM(
 
             # Apply half dispersion step to spectrum and store results
             ssfm_result.spectrum_field_matrix[z_step_index + 1, :] = (
-                spectrum * disp_and_loss_half_step * output_amp_field_factor
+                spectrum / disp_and_loss_half_step * output_amp_field_factor
                 + noise_ASE_array
             ) * output_atten_field_lin*output_filter_field_array*output_disp_comp_factor
 
@@ -6068,59 +6068,91 @@ if __name__ == "__main__":
                               time_step_s=dt,
                               center_frequency_Hz=center_freq)
 
-    A_sqrt_W = np.sqrt(1) 
-    duration_s = 100e-12 
+
 
     input_signal= InputSignal(time_freq,
-                   amplitude_sqrt_W=A_sqrt_W,
-                   duration_s=duration_s,
-                   pulse_type="sqrt_triangle",
+                   amplitude_sqrt_W=np.sqrt(1),
+                   duration_s=100e-12 ,
+                   pulse_type="gauss",
                    describe_input_signal_flag=False,FFT_tol=1e-4)
 
-    alpha = 1000/1e3#-0.22/1e3  # dB/m
+
+    fiber_many_steps = FiberSpan(
+        length_m=100e3,
+        number_of_steps= 2**8,
+        gamma_per_W_per_m=0.0,
+        beta_list= [BETA2_AT_1550_NM_TYPICAL_SMF_S2_PER_M],
+        alpha_dB_per_m= 0.0)
 
 
-    # beta_list = [-3.051721e-27,
-    #               7.29029e-41,
-    #               -1.08817e-55,
-    #               2.8940999999999862e-70,
-    #               4.8348e-89,
-    #               -1.1464e-113,
-    #               1.8802e-128,
-    #               -1.5054e-143]  # [s^2/m,s^3/m,...]  s^(entry+2)/m
-
-    beta_list = [5e-25]   # [s^2/m,s^3/m,...]  s^(entry+2)/m
-    #-25ps^2/km
-    #-25e-3 ps^2/m
-    #-25e-3 (1e-12)^2 s^2/m
-    #-25e-27 s^2/m
-
-    gamma_test = 100e-3  # 1/W/m
-
-    length_gain = 20#0.05  # m
-    number_of_steps = 2**8
-
-    fiber_gain = FiberSpan(
-        length_m=length_gain,
-        number_of_steps= number_of_steps,
-        gamma_per_W_per_m=gamma_test,
-        beta_list= beta_list,
-        alpha_dB_per_m= alpha,
-        raman_model="silica_exact",
-        approximate_raman_flag=True)
-
-    fiber_neg_disp = FiberSpan(
-        length_m=35,
-        number_of_steps=2*4,
-        gamma_per_W_per_m=0,
-        beta_list=[-5e-25],
-        alpha_dB_per_m=0)
+    fiber_one_step = FiberSpan(
+        length_m=100e3,
+        number_of_steps= 1,
+        gamma_per_W_per_m=0.0,
+        beta_list= [BETA2_AT_1550_NM_TYPICAL_SMF_S2_PER_M],
+        alpha_dB_per_m= 0.0)
 
 
 
-    ssfm_result_list      = SSFM(fiber=[fiber_gain,fiber_neg_disp],input_signal=input_signal,show_progress_flag=True)
+    ssfm_result_list_many_steps      = SSFM(fiber=fiber_many_steps,input_signal=input_signal,show_progress_flag=False,experiment_name="Many steps")
+    ssfm_result_list_one_step      = SSFM(fiber=fiber_one_step,input_signal=input_signal,show_progress_flag=False,experiment_name="One step")
+    print(np.shape(ssfm_result_list_one_step[0].pulse_matrix))
+    def gaussian_pulse_with_beta_2_only(time_s: npt.NDArray[float],
+                                    duration_s: float,
+                                    amplitude_sqrt_W: float,
+                                    beta2_s2_per_m: float,
+                                    distance_m: float) -> npt.NDArray[complex]:
+        """
+        Analytical solution for propagating a Gaussian pulse through a fiber with
+        only 2nd order dispersion. Useful for unit-testing and comparing
+        with numerical results.
 
-    nrange = 200
-    dB_cutoff = -40
-    plot_first_and_last_pulse(ssfm_result_list,nrange,dB_cutoff)
-    plot_pulse_matrix(ssfm_result_list,nrange,dB_cutoff)
+        Parameters
+        ----------
+        time_s : npt.NDArray[float]
+            Time in seconds.
+        duration_s : float
+            Duration of Gaussian pulse in seconds.
+        amplitude_sqrt_W : float
+            Gaussian pulse amplitude in sqrt(W).
+        beta2_s2_per_m : float
+            Fiber dispersion in s^2/m.
+        distance_m : float
+            Fiber length in m.
+
+        Returns
+        -------
+        npt.NDArray[complex]
+            Gaussian pulse after propagating distance_m through fiber with beta_2.
+
+        """
+
+        sigma = np.sqrt(duration_s**2 - 1j*beta2_s2_per_m*distance_m)
+
+        front_factor = duration_s/sigma
+        exponential_factor = np.exp(-0.5*(time_s/sigma)**2)
+
+        return amplitude_sqrt_W*front_factor*exponential_factor
+
+    theory_result = gaussian_pulse_with_beta_2_only(input_signal.time_freq.t_s(),
+                                                    duration_s=input_signal.duration_s,
+                                                    amplitude_sqrt_W=input_signal.amplitude_sqrt_W,
+                                                    beta2_s2_per_m=BETA2_AT_1550_NM_TYPICAL_SMF_S2_PER_M,
+                                                    distance_m=100e3)
+
+    theory_result_test = gaussian_pulse_with_beta_2_only(input_signal.time_freq.t_s(),
+                                                    duration_s=input_signal.duration_s,
+                                                    amplitude_sqrt_W=input_signal.amplitude_sqrt_W,
+                                                    beta2_s2_per_m=BETA2_AT_1550_NM_TYPICAL_SMF_S2_PER_M,
+                                                    distance_m=2*100e3)
+    
+    fig,ax=plt.subplots()
+    ax.plot(input_signal.time_freq.t_s(),get_power(input_signal.pulse_field),label="Input Field",linewidth=15)
+    ax.plot(input_signal.time_freq.t_s(),get_power(ssfm_result_list_many_steps[0].pulse_matrix[-1,:]),label="Many steps",linewidth=13)
+    ax.plot(input_signal.time_freq.t_s(),get_power(ssfm_result_list_one_step[0].pulse_matrix[-1,:]),label="One step",linewidth=11)
+    ax.plot(input_signal.time_freq.t_s(),get_power(theory_result),label="Theory",linewidth=9)
+    ax.plot(input_signal.time_freq.t_s(),get_power(theory_result_test),label="Theory_test",linewidth=7)
+
+    ax.legend()
+    ax.set_xlim(-1.0*3*input_signal.duration_s,3*input_signal.duration_s)
+    plt.show()
